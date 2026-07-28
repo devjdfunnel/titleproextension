@@ -79,6 +79,20 @@ const WEBHOOK_URL = 'https://your-webhook-url.com/endpoint';
 
 The extension logs all actions to the browser console with the prefix `[TitlePro247 Auto]`. Open DevTools (F12) to monitor progress.
 
+### Popup Log Modal
+
+The extension now includes a **log modal** in the popup UI:
+
+- Click **"View Logs"** button to see real-time automation logs
+- Logs are color-coded:
+  - 🟢 **Green**: Success messages
+  - 🔴 **Red**: Error messages  
+  - 🟡 **Yellow**: Warning messages
+  - 🔵 **Blue**: Info messages
+- Each log entry includes a timestamp
+- Click **"Clear Logs"** to reset the log history
+- Logs automatically scroll to show the latest entries
+
 ## File Structure
 
 ```

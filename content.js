@@ -9,8 +9,15 @@ let automationState = {
 
 const WEBHOOK_URL = 'https://webhook.site/a6c352e3-f114-413e-8a3d-76b19f65baa0';
 
-function log(message) {
+// Enhanced logging that sends to popup
+function log(message, type = 'info') {
   console.log('[TitlePro247 Auto]', message);
+  
+  // Send log to popup for display
+  chrome.runtime.sendMessage({ 
+    action: 'updateLogs', 
+    log: { message, type, timestamp: new Date().toLocaleTimeString() } 
+  });
 }
 
 function generateUUID() {
@@ -32,9 +39,9 @@ async function sendWebhook(qtId, address) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ qt_id: qtId, address: address })
     });
-    log('Webhook sent successfully');
+    log('Webhook sent successfully', 'success');
   } catch (error) {
-    log('Webhook error:', error);
+    log('Webhook error: ' + error.message, 'error');
   }
 }
 
@@ -90,7 +97,7 @@ function waitForElementVisible(selector, timeout = 30000) {
 async function checkNoPropertiesAndSendWebhook() {
   const alertElement = document.querySelector('#search-bar .alert-danger');
   if (alertElement && alertElement.textContent.trim() === 'No Properties found.') {
-    log('No Properties found - sending webhook');
+    log('No Properties found - sending webhook', 'warning');
     const urlParams = new URLSearchParams(window.location.search);
     const qtId = urlParams.get('qt_id');
     const address = urlParams.get('Address');
@@ -103,33 +110,33 @@ async function checkNoPropertiesAndSendWebhook() {
 async function handleDuplicateDocumentsModal(isPdfFlow = false) {
   try {
     const modal = await waitForElementVisible('#modal-dup-documents', 5000);
-    log('Duplicate documents modal detected');
+    log('Duplicate documents modal detected', 'warning');
     
     if (isPdfFlow) {
       const idCell = document.querySelector('#duplicate-orders tbody tr td:nth-child(4)');
       const id = idCell ? idCell.innerText.trim() : null;
       if (id) {
-        log(`Opening PDF for duplicate order ID: ${id}`);
+        log(`Opening PDF for duplicate order ID: ${id}`, 'info');
         window.open(`https://www.titlepro247.com/Orders/Home/Pdf/${id}`, '_blank');
       }
     } else {
       const idCell = document.querySelector('#duplicate-orders tbody tr td:nth-child(6)');
       const id = idCell ? idCell.innerText.trim() : null;
       if (id) {
-        log(`Opening Home page for duplicate order ID: ${id}`);
+        log(`Opening Home page for duplicate order ID: ${id}`, 'info');
         window.location.href = `https://www.titlepro247.com/Orders/Home/Html/${id}`;
       }
     }
     
     return true;
   } catch (error) {
-    log('No duplicate documents modal or timeout');
+    log('No duplicate documents modal or timeout', 'info');
     return false;
   }
 }
 
 function findOwnerName() {
-  log('Finding owner name...');
+  log('Finding owner name...', 'info');
   const rows = document.querySelectorAll('table tr');
   
   for (const row of rows) {
@@ -138,17 +145,18 @@ function findOwnerName() {
       if (cells[i].textContent.includes('Primary Owner Name(s)')) {
         if (cells[i + 1]) {
           const ownerName = cells[i + 1].textContent.trim();
-          log(`Found owner name: ${ownerName}`);
+          log(`Found owner name: ${ownerName}`, 'success');
           return ownerName;
         }
       }
     }
   }
+  log('Owner name not found', 'error');
   return null;
 }
 
 async function findAndProcessDocuments(ownerName) {
-  log(`Searching for documents for owner: ${ownerName}`);
+  log(`Searching for documents for owner: ${ownerName}`, 'info');
   const normalizedOwnerName = normalizeText(ownerName);
   
   const sectionHeaders = document.querySelectorAll('tr.ReportNameSectionHeaders');
@@ -162,7 +170,7 @@ async function findAndProcessDocuments(ownerName) {
   }
   
   if (!transactionSummaryRow) {
-    log('Transaction Summary section not found');
+    log('Transaction Summary section not found', 'error');
     return [];
   }
   
@@ -187,7 +195,7 @@ async function findAndProcessDocuments(ownerName) {
         const docTypeName = docType.includes('deed') ? 'deed' : 'mortgage';
         
         if (fileId) {
-          log(`Found ${docTypeName} file ID: ${fileId}`);
+          log(`Found ${docTypeName} file ID: ${fileId}`, 'success');
           filesToProcess.push({ type: docTypeName, id: fileId });
         }
       }
@@ -196,11 +204,12 @@ async function findAndProcessDocuments(ownerName) {
     currentRow = currentRow.nextElementSibling;
   }
   
+  log(`Found ${filesToProcess.length} files to process`, 'info');
   return filesToProcess;
 }
 
 async function purchaseDocument(fileId) {
-  log(`Purchasing document: ${fileId}`);
+  log(`Purchasing document: ${fileId}`, 'info');
   
   const cell = document.querySelector(`td:nth-child(6)`);
   // Find the clickable element in the cell that matches our fileId
@@ -216,33 +225,35 @@ async function purchaseDocument(fileId) {
   
   try {
     const purchaseModal = await waitForElementVisible('#purchaseDoc', 5000);
-    log('Purchase modal opened');
+    log('Purchase modal opened', 'success');
     
     const submitBtn = await waitForSelector('#submitPurchase', 5000);
     submitBtn.click();
-    log('Clicked submit purchase');
+    log('Clicked submit purchase', 'info');
     
     const isDuplicate = await handleDuplicateDocumentsModal(true);
     
     if (!isDuplicate) {
-      log(`Opening PDF: ${fileId}`);
+      log(`Opening PDF: ${fileId}`, 'info');
       window.open(`https://www.titlepro247.com/Orders/Home/Pdf/${fileId}`, '_blank');
     }
     
     return true;
   } catch (error) {
-    log('Error purchasing document:', error);
+    log('Error purchasing document: ' + error.message, 'error');
     return false;
   }
 }
 
 async function downloadPdfAsBlob(url) {
   try {
+    log(`Downloading PDF: ${url}`, 'info');
     const response = await fetch(url);
     const blob = await response.blob();
+    log('PDF downloaded successfully', 'success');
     return blob;
   } catch (error) {
-    log('Error downloading PDF:', error);
+    log('Error downloading PDF: ' + error.message, 'error');
     return null;
   }
 }
@@ -256,6 +267,7 @@ async function uploadToOpenAI(blob, filename) {
   formData.append('purpose', 'assistants');
   
   try {
+    log(`Uploading to OpenAI: ${filename}`, 'info');
     const response = await fetch('https://api.openai.com/v1/files', {
       method: 'POST',
       headers: {
@@ -266,29 +278,31 @@ async function uploadToOpenAI(blob, filename) {
     
     const data = await response.json();
     if (data.id) {
-      log(`Uploaded to OpenAI: ${data.id}`);
+      log(`Uploaded to OpenAI: ${data.id}`, 'success');
       return data.id;
+    } else {
+      log('OpenAI upload failed: ' + JSON.stringify(data), 'error');
     }
   } catch (error) {
-    log('OpenAI upload error:', error);
+    log('OpenAI upload error: ' + error.message, 'error');
   }
   
   return null;
 }
 
 async function processDocumentsOnHomePage() {
-  log('Processing documents on Home page');
+  log('Processing documents on Home page', 'info');
   
   const ownerName = findOwnerName();
   if (!ownerName) {
-    log('Could not find owner name');
+    log('Could not find owner name', 'error');
     return;
   }
   
   automationState.ownerName = ownerName;
   
   const files = await findAndProcessDocuments(ownerName);
-  log(`Found ${files.length} files to process`);
+  log(`Found ${files.length} files to process`, 'info');
   
   for (const file of files) {
     await purchaseDocument(file.id);
@@ -308,17 +322,17 @@ async function processDocumentsOnHomePage() {
     }
   }
   
-  log('Processing complete. OpenAI File IDs:', automationState.openAiFileIds);
+  log(`Processing complete. OpenAI File IDs: ${JSON.stringify(automationState.openAiFileIds)}`, 'success');
 }
 
 async function runAutomation() {
-  log('Starting automation...');
+  log('Starting automation...', 'info');
   
   const currentUrl = window.location.href;
   
   // Check if we're on the PDV search page
   if (currentUrl.includes('/PDV')) {
-    log('On PDV search page');
+    log('On PDV search page', 'info');
     
     // Wait for DOM content loaded
     if (document.readyState === 'loading') {
@@ -334,14 +348,14 @@ async function runAutomation() {
     // Wait for buyNow button
     try {
       const buyNowBtn = await waitForSelector('#buyNow:not([disabled])');
-      log('Buy Now button found, clicking...');
+      log('Buy Now button found, clicking...', 'success');
       buyNowBtn.click();
       
       // Register mutation observer for duplicate documents modal
       const modalObserver = new MutationObserver(async () => {
         const modal = document.querySelector('#modal-dup-documents');
         if (modal && modal.offsetParent !== null) {
-          log('Duplicate documents modal detected via observer');
+          log('Duplicate documents modal detected via observer', 'warning');
           modalObserver.disconnect();
           await handleDuplicateDocumentsModal(false);
         }
@@ -352,11 +366,11 @@ async function runAutomation() {
       // If modal doesn't appear, system will auto-open the URL with unique ID
       setTimeout(() => {
         modalObserver.disconnect();
-        log('No duplicate modal - would auto-open with unique ID');
+        log('No duplicate modal - would auto-open with unique ID', 'info');
       }, 3000);
       
     } catch (error) {
-      log('Error with buyNow:', error);
+      log('Error with buyNow: ' + error.message, 'error');
     }
   }
   
@@ -371,11 +385,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'startAutomation') {
     runAutomation();
     sendResponse({ status: 'Automation started' });
+  } else if (request.action === 'addLog' && request.log) {
+    // Receive logs from popup if needed
+    console.log('[TitlePro247 Auto] Log from popup:', request.log);
+    sendResponse({ received: true });
   }
+  return true;
 });
 
 // Auto-run if already on the page
 if (window.location.href.includes('titlepro247.com')) {
-  log('Page loaded, checking automation state...');
+  log('Page loaded, checking automation state...', 'info');
   runAutomation();
 }
